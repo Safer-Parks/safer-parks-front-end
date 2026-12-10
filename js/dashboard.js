@@ -485,6 +485,11 @@ async function loadAuthorities() {
       ? `${selectedRegion}_lut.geojson`
       : "E12000003_lut.geojson";
     const response = await fetch(`${GITHUB_BASE_URL}/${lutFilename}`);
+    if (!response.ok) {
+      throw new Error(
+        `Failed to load authorities: ${response.status} ${response.statusText}. The file may be blocked by your network/firewall.`,
+      );
+    }
     const geojson = await response.json();
 
     mapState.authorities = geojson.features.map((feature) => ({
@@ -547,6 +552,13 @@ async function loadAuthorities() {
     console.log(`GitHub repository: ${githubUrl}`);
   } catch (error) {
     console.error("Error loading authorities:", error);
+    // Show user-friendly error message in the dropdown
+    const select = document.getElementById("localAuthority");
+    select.innerHTML = "";
+    const errorOption = document.createElement("option");
+    errorOption.textContent = `Error loading areas: ${error.message}`;
+    errorOption.disabled = true;
+    select.appendChild(errorOption);
   }
 }
 
