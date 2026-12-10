@@ -37,6 +37,30 @@ function escapeHtml(value) {
   );
 }
 
+function convertToJsDelivrUrl(githubRawUrl) {
+  const match = githubRawUrl.match(
+    /https:\/\/raw\.githubusercontent\.com\/([^\/]+)\/([^\/]+)\/refs\/heads\/([^\/]+)\/(.*)/
+  );
+  if (!match) return null;
+  const [, org, repo, branch, filePath] = match;
+  return `https://cdn.jsdelivr.net/gh/${org}/${repo}@${branch}/${filePath}`;
+}
+
+async function fetchGeoJSONWithFallback(url) {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+  } catch (error) {
+    const fallbackUrl = convertToJsDelivrUrl(url);
+    if (!fallbackUrl) throw error;
+    console.log(`GitHub failed, trying jsDelivr: ${fallbackUrl}`);
+    const fallbackResponse = await fetch(fallbackUrl);
+    if (!fallbackResponse.ok) throw new Error(`Both GitHub and jsDelivr failed`);
+    return await fallbackResponse.json();
+  }
+}
+
 function formatPopupNumber(value, digits = 1) {
   return typeof value === "number" && Number.isFinite(value)
     ? value.toLocaleString("en-GB", {
@@ -484,13 +508,8 @@ async function loadAuthorities() {
     const lutFilename = selectedRegion
       ? `${selectedRegion}_lut.geojson`
       : "E12000003_lut.geojson";
-    const response = await fetch(`${GITHUB_BASE_URL}/${lutFilename}`);
-    if (!response.ok) {
-      throw new Error(
-        `Failed to load authorities: ${response.status} ${response.statusText}. The file may be blocked by your network/firewall.`,
-      );
-    }
-    const geojson = await response.json();
+    const url = `${GITHUB_BASE_URL}/${lutFilename}`;
+    const geojson = await fetchGeoJSONWithFallback(url);
 
     mapState.authorities = geojson.features.map((feature) => ({
       id: feature.properties.authority_id,
