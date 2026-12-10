@@ -2068,14 +2068,40 @@ async function loadRegionalPocketParks() {
           },
           onEachFeature: function (feature, layer) {
             // Add popup with pocket park info if available
-            let popupContent = "<strong>Pocket Park</strong>";
-            if (feature.properties && feature.properties.name) {
-              popupContent = `<strong>${escapeHtml(feature.properties.name)}</strong>`;
+            let popupContent = "";
+            const properties = feature.properties;
+
+            if (properties) {
+              // Add park name
+              if (properties["Park Name"]) {
+                popupContent += `<strong>${escapeHtml(properties["Park Name"])}</strong><br>`;
+              }
+
+              // Add type (OS or OSM, whichever isn't null)
+              if (properties["Type (OS)"] && properties["Type (OS)"] !== null) {
+                const typeOS = properties["Type (OS)"].charAt(0).toUpperCase() + properties["Type (OS)"].slice(1);
+                popupContent += `<em>${escapeHtml(typeOS)} (OS)</em><br>`;
+              } else if (properties["Type (OSM)"] && properties["Type (OSM)"] !== null) {
+                const typeOSM = properties["Type (OSM)"].charAt(0).toUpperCase() + properties["Type (OSM)"].slice(1);
+                popupContent += `<em>${escapeHtml(typeOSM)} (OSM)</em><br>`;
+              }
+
+              // Add total area
+              if (properties["Total Area (m²)"] !== undefined && properties["Total Area (m²)"] !== null) {
+                const area = parseFloat(properties["Total Area (m²)"]).toFixed(2);
+                popupContent += `Area: ${area} m²<br>`;
+              }
+
+              // Add message about selecting a larger park
+              popupContent += `<br>Please select a nearby larger park in order to load local features and facilities near this small greenspace.`;
+            } else {
+              popupContent = "<strong>Pocket Park</strong>";
             }
+
             layer.bindPopup(popupContent);
 
             // Add tooltip
-            layer.bindTooltip("Pocket Park", {
+            layer.bindTooltip("Small greenspace, click for more information", {
               permanent: false,
               direction: "top",
               className: "pocket-park-tooltip",
