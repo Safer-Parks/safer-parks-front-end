@@ -26,4 +26,7 @@ In a plaintext file at the root of the repo called `_redirects`, include this:
 /index.html   /not_live  302
 ```
 
-Or disconnect from the GitHub repo and replace index.html with the contents of the not_live file.
+- For permanent redirects:
+    - Disconnect the GitHub account
+    - Create new deployment by uploading a file or folder
+    - Choose the `new_url` folder from this repository
