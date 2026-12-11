@@ -12,3 +12,21 @@ Note that this will not work locally without a server, e.g. the index.html will 
 - Park boundary is automatically always on top; have added a white border to the green line to make it more visible.
 - Regions now divided by country.
 - Added a loading notice for both areas/authorities and parks; the user can more easily see that the dashboard is working.
+
+
+## Swapping out URLs etc
+
+- Added a new "not found"/stale URL page: at `/not-live`, this page can be used in place of the index.
+- For temporary redirects:
+
+In a plaintext file at the root of the repo called `_redirects`, include this:
+
+```text
+/             /not_live  302
+/index.html   /not_live  302
+```
+
+- For permanent redirects:
+    - Disconnect the GitHub account
+    - Create new deployment by uploading a file or folder
+    - Choose the `new_url` folder from this repository
