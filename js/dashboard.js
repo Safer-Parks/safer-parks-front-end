@@ -37,6 +37,40 @@ function escapeHtml(value) {
   );
 }
 
+function convertToJsDelivrUrl(githubRawUrl) {
+  const match = githubRawUrl.match(
+    /https:\/\/raw\.githubusercontent\.com\/([^\/]+)\/([^\/]+)\/refs\/heads\/([^\/]+)\/(.*)/
+  );
+  if (!match) return null;
+  const [, org, repo, branch, filePath] = match;
+  return `https://cdn.jsdelivr.net/gh/${org}/${repo}@${branch}/${filePath}`;
+}
+
+async function fetchWithFallback(url, options) {
+  let primaryFailure;
+  try {
+    const response = await fetch(url, options);
+    if (response.ok) return response;
+    primaryFailure = `HTTP ${response.status}`;
+  } catch (error) {
+    primaryFailure = String(error);
+  }
+
+  const fallbackUrl = convertToJsDelivrUrl(url);
+  if (!fallbackUrl) {
+    throw new Error(`GitHub request failed: ${primaryFailure}`);
+  }
+  try {
+    const response = await fetch(fallbackUrl, options);
+    if (!response.ok && response.status !== 404) {
+      console.error(`GitHub (${primaryFailure}) and jsDelivr (HTTP ${response.status}) failed for ${url}`);
+    }
+    return response;
+  } catch (error) {
+    throw new Error(`GitHub (${primaryFailure}) and jsDelivr (${error}) both failed for ${url}`);
+  }
+}
+
 function formatPopupNumber(value, digits = 1) {
   return typeof value === "number" && Number.isFinite(value)
     ? value.toLocaleString("en-GB", {
@@ -216,8 +250,9 @@ const REGION_DETAIL_MAX_ZOOM = 19;
 const jsonCache = new Map();
 function cachedFetch(url) {
   if (!jsonCache.has(url)) {
-    const request = fetch(url).then(async (response) => {
+    const request = fetchWithFallback(url).then(async (response) => {
       const data = response.ok ? await response.json() : null;
+      if (!response.ok) jsonCache.delete(url);
       return {
         ok: response.ok,
         status: response.status,
@@ -484,7 +519,11 @@ async function loadAuthorities() {
     const lutFilename = selectedRegion
       ? `${selectedRegion}_lut.geojson`
       : "E12000003_lut.geojson";
-    const response = await fetch(`${GITHUB_BASE_URL}/${lutFilename}`);
+    const url = `${GITHUB_BASE_URL}/${lutFilename}`;
+    const response = await fetchWithFallback(url);
+    if (!response.ok) {
+      throw new Error(`Failed to load areas: HTTP ${response.status}`);
+    }
     const geojson = await response.json();
 
     mapState.authorities = geojson.features.map((feature) => ({
@@ -547,6 +586,13 @@ async function loadAuthorities() {
     console.log(`GitHub repository: ${githubUrl}`);
   } catch (error) {
     console.error("Error loading authorities:", error);
+    // Show user-friendly error message in the dropdown
+    const select = document.getElementById("localAuthority");
+    select.innerHTML = "";
+    const errorOption = document.createElement("option");
+    errorOption.textContent = `Error loading areas: ${error.message}`;
+    errorOption.disabled = true;
+    select.appendChild(errorOption);
   }
 }
 
@@ -798,7 +844,7 @@ async function loadParksForAuthority(authority) {
 
     for (const filename of filenames) {
       try {
-        const response = await fetch(`${authPath}${filename}`);
+        const response = await fetchWithFallback(`${authPath}${filename}`);
         if (response.ok) {
           parksData = await response.json();
           successFile = filename;
@@ -806,7 +852,7 @@ async function loadParksForAuthority(authority) {
           break;
         }
       } catch (err) {
-        console.log(`File not found: ${filename}`);
+        console.error(`Error loading ${filename}:`, err);
       }
     }
 
@@ -852,7 +898,7 @@ async function loadParksForAuthority(authority) {
       const toiletChecks = parks.map(async (park) => {
         try {
           const toiletFilename = `toilet_dataset/${park.id}_toilets.geojson`;
-          const response = await fetch(`${authPath}${toiletFilename}`, {
+          const response = await fetchWithFallback(`${authPath}${toiletFilename}`, {
             method: "HEAD",
           });
           if (response.ok || response.status === 200) {
@@ -881,7 +927,7 @@ async function loadParksForAuthority(authority) {
       const benchChecks = parks.map(async (park) => {
         try {
           const benchFilename = `bench_dataset/${park.id}.geojson`;
-          const response = await fetch(`${authPath}${benchFilename}`, {
+          const response = await fetchWithFallback(`${authPath}${benchFilename}`, {
             method: "HEAD",
           });
           if (response.ok) {
@@ -2015,7 +2061,7 @@ async function loadRegionalPocketParks() {
         const authName = authority.name;
         const pocketParksFilename = `${authName}_pocket_parks.geojson`;
 
-        const response = await fetch(`${authPath}${pocketParksFilename}`);
+        const response = await fetchWithFallback(`${authPath}${pocketParksFilename}`);
         if (!response.ok) {
           console.log(`Pocket parks file not found for ${authName}`);
           continue;
@@ -2171,7 +2217,7 @@ async function loadToiletDataset(park) {
     const toiletFilename = `toilet_dataset/${park.id}_toilets.geojson`;
 
     try {
-      const response = await fetch(`${authPath}${toiletFilename}`);
+      const response = await fetchWithFallback(`${authPath}${toiletFilename}`);
       if (!response.ok) {
         console.log(
           `Toilet file not found: ${toiletFilename} (this is OK - not all parks have toilet data)`,
@@ -2816,7 +2862,7 @@ async function loadFeaturesInParks(authority) {
   const authPath = getAuthorityPath(authority.id);
   const featuresFilename = `${authority.name}_features_within_pp_or_g.geojson`;
   try {
-    const response = await fetch(`${authPath}${featuresFilename}`);
+    const response = await fetchWithFallback(`${authPath}${featuresFilename}`);
     if (!response.ok) {
       console.log(`Features in parks file not found: ${featuresFilename}`);
       mapState.featuresInParksLayer = null;
@@ -2873,7 +2919,7 @@ async function loadFeaturesNearParks(authority) {
   const authPath = getAuthorityPath(authority.id);
   const featuresFilename = `${authority.name}_features_not_in_pp_or_g.geojson`;
   try {
-    const response = await fetch(`${authPath}${featuresFilename}`);
+    const response = await fetchWithFallback(`${authPath}${featuresFilename}`);
     if (!response.ok) {
       console.log(`Features near parks file not found: ${featuresFilename}`);
       mapState.featuresNearParksLayer = null;
